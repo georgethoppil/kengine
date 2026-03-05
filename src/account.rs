@@ -17,6 +17,7 @@ pub struct StoredTransaction {
     disputed: bool,
 }
 
+/// A basic account that stores the account ID, available balance, held balance, total balance, and locked status.
 pub struct Account {
     id: u16,
 
@@ -29,6 +30,7 @@ pub struct Account {
 }
 
 impl Account {
+    /// Checks if the account is locked.
     pub fn is_account_locked(&self, client: u16) -> Result<(), AccountError> {
         if self.locked {
             return Err(AccountError::Locked(format!(
@@ -39,6 +41,7 @@ impl Account {
         Ok(())
     }
 
+    /// Checks if the amount is valid.
     pub fn is_amount_valid(&self, client: u16, amount: f64) -> Result<(), AccountError> {
         if amount <= 0.0 {
             return Err(AccountError::InvalidAmount(format!(
@@ -49,6 +52,7 @@ impl Account {
         Ok(())
     }
 
+    /// Gets a transaction by client ID and transaction ID.
     pub fn get_transaction(&self, client: u16, tx: u32) -> Result<StoredTransaction, AccountError> {
         let transaction = self
             .history
@@ -60,6 +64,7 @@ impl Account {
         Ok(transaction.clone())
     }
 
+    /// Checks if the amount is sufficient.
     pub fn is_amount_sufficient(&self, amount: f64, client: u16) -> Result<(), AccountError> {
         if amount > self.available {
             return Err(AccountError::InsufficientFunds(format!(
@@ -83,6 +88,7 @@ impl AccountActions for Account {
         }
     }
 
+    /// Deposits an amount into the account.
     fn deposit(&mut self, client: u16, tx: u32, amount: f64) -> Result<(), AccountError> {
         self.is_account_locked(client)?;
         self.is_amount_valid(client, amount)?;
@@ -99,6 +105,7 @@ impl AccountActions for Account {
         Ok(())
     }
 
+    /// Withdraws an amount from the account.
     fn withdrawal(&mut self, client: u16, tx: u32, amount: f64) -> Result<(), AccountError> {
         self.is_account_locked(client)?;
         self.is_amount_valid(client, amount)?;
@@ -116,6 +123,7 @@ impl AccountActions for Account {
         Ok(())
     }
 
+    /// Disputs a transaction.
     fn dispute(&mut self, client: u16, tx: u32) -> Result<(), AccountError> {
         self.is_account_locked(client)?;
         let transaction = self.get_transaction(client, tx)?;
@@ -140,6 +148,7 @@ impl AccountActions for Account {
         Ok(())
     }
 
+    /// Charges back a transaction.
     fn chargeback(&mut self, client: u16, tx: u32) -> Result<(), AccountError> {
         self.is_account_locked(client)?;
         let transaction = self.get_transaction(client, tx)?;
@@ -166,6 +175,7 @@ impl AccountActions for Account {
         Ok(())
     }
 
+    /// Resolves a transaction.
     fn resolve(&mut self, client: u16, tx: u32) -> Result<(), AccountError> {
         self.is_account_locked(client)?;
         let transaction = self.get_transaction(client, tx)?;
@@ -192,6 +202,7 @@ impl AccountActions for Account {
     }
 }
 
+/// Displays the account in CSV format.
 impl Display for Account {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(

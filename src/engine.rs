@@ -2,6 +2,7 @@ use std::{collections::HashMap, fs::File};
 
 use crate::{AccountActions, EngineError, Transaction};
 
+/// The main engine that processes transactions and manages accounts.
 pub struct KEngine<A: AccountActions> {
     accounts: HashMap<u16, A>,
 }
@@ -13,6 +14,7 @@ impl<A: AccountActions> KEngine<A> {
         }
     }
 
+    /// Processes a CSV file containing transactions and updates the accounts.
     pub fn process_csv(&mut self, file_path: &str) -> Result<(), EngineError> {
         let file = File::open(file_path)?;
         let mut reader = csv::ReaderBuilder::new()
@@ -83,10 +85,12 @@ impl<A: AccountActions> KEngine<A> {
         Ok(())
     }
 
+    /// Gets an account by client ID.
     pub fn get_account(&self, client: u16) -> Option<&A> {
         self.accounts.get(&client)
     }
 
+    /// Prints the accounts to the console in CSV format.
     pub fn print_accounts(&self) {
         println!("client, available, held, total, locked");
         for (_, account) in self.accounts.iter() {
