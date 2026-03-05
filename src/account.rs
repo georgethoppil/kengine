@@ -12,7 +12,7 @@ pub trait AccountActions: Display {
 }
 
 #[derive(Debug, Clone)]
-struct StoredTransaction {
+pub struct StoredTransaction {
     amount: f64,
     disputed: bool,
 }
@@ -199,5 +199,230 @@ impl Display for Account {
             "{},{},{},{},{}",
             self.id, self.available, self.held, self.total, self.locked
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn new_account(id: u16) -> Account {
+        Account::new(id)
+    }
+
+    // ── Deposit ──
+
+    #[test]
+    fn deposit_increases_available_and_total() {
+        let mut acc = new_account(1);
+        acc.deposit(1, 1, 100.0).unwrap();
+        assert_eq!(acc.to_string(), "1,100,0,100,false");
+    }
+
+    #[test]
+    fn multiple_deposits_accumulate() {
+        let mut acc = new_account(1);
+        acc.deposit(1, 1, 50.0).unwrap();
+        acc.deposit(1, 2, 30.0).unwrap();
+        assert_eq!(acc.to_string(), "1,80,0,80,false");
+    }
+
+    #[test]
+    fn deposit_with_zero_amount_fails() {
+        let mut acc = new_account(1);
+        let result = acc.deposit(1, 1, 0.0);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn deposit_with_negative_amount_fails() {
+        let mut acc = new_account(1);
+        let result = acc.deposit(1, 1, -5.0);
+        assert!(result.is_err());
+    }
+
+    // ── Withdrawal ──
+
+    #[test]
+    fn withdrawal_decreases_available_and_total() {
+        let mut acc = new_account(1);
+        acc.deposit(1, 1, 100.0).unwrap();
+        acc.withdrawal(1, 2, 40.0).unwrap();
+        assert_eq!(acc.to_string(), "1,60,0,60,false");
+    }
+
+    #[test]
+    fn withdrawal_with_insufficient_funds_fails() {
+        let mut acc = new_account(1);
+        acc.deposit(1, 1, 50.0).unwrap();
+        let result = acc.withdrawal(1, 2, 100.0);
+        assert!(result.is_err());
+        // balance should be unchanged
+        assert_eq!(acc.to_string(), "1,50,0,50,false");
+    }
+
+    #[test]
+    fn withdrawal_with_zero_amount_fails() {
+        let mut acc = new_account(1);
+        acc.deposit(1, 1, 100.0).unwrap();
+        let result = acc.withdrawal(1, 2, 0.0);
+        assert!(result.is_err());
+    }
+
+    // ── Dispute ──
+
+    #[test]
+    fn dispute_moves_funds_to_held() {
+        let mut acc = new_account(1);
+        acc.deposit(1, 1, 100.0).unwrap();
+        acc.dispute(1, 1).unwrap();
+        assert_eq!(acc.to_string(), "1,0,100,100,false");
+    }
+
+    #[test]
+    fn dispute_on_nonexistent_tx_fails() {
+        let mut acc = new_account(1);
+        let result = acc.dispute(1, 999);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn dispute_on_already_disputed_tx_fails() {
+        let mut acc = new_account(1);
+        acc.deposit(1, 1, 100.0).unwrap();
+        acc.dispute(1, 1).unwrap();
+        let result = acc.dispute(1, 1);
+        assert!(result.is_err());
+        // balances should be unchanged from after first dispute
+        assert_eq!(acc.to_string(), "1,0,100,100,false");
+    }
+
+    // ── Resolve ──
+
+    #[test]
+    fn resolve_releases_held_funds() {
+        let mut acc = new_account(1);
+        acc.deposit(1, 1, 100.0).unwrap();
+        acc.dispute(1, 1).unwrap();
+        acc.resolve(1, 1).unwrap();
+        assert_eq!(acc.to_string(), "1,100,0,100,false");
+    }
+
+    #[test]
+    fn resolve_on_non_disputed_tx_fails() {
+        let mut acc = new_account(1);
+        acc.deposit(1, 1, 100.0).unwrap();
+        let result = acc.resolve(1, 1);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn resolve_on_nonexistent_tx_fails() {
+        let mut acc = new_account(1);
+        let result = acc.resolve(1, 999);
+        assert!(result.is_err());
+    }
+
+    // ── Chargeback ──
+
+    #[test]
+    fn chargeback_decreases_held_and_total_and_locks() {
+        let mut acc = new_account(1);
+        acc.deposit(1, 1, 100.0).unwrap();
+        acc.dispute(1, 1).unwrap();
+        acc.chargeback(1, 1).unwrap();
+        assert_eq!(acc.to_string(), "1,0,0,0,true");
+    }
+
+    #[test]
+    fn chargeback_on_non_disputed_tx_fails() {
+        let mut acc = new_account(1);
+        acc.deposit(1, 1, 100.0).unwrap();
+        let result = acc.chargeback(1, 1);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn chargeback_on_nonexistent_tx_fails() {
+        let mut acc = new_account(1);
+        let result = acc.chargeback(1, 999);
+        assert!(result.is_err());
+    }
+
+    // ── Locked Account ──
+
+    #[test]
+    fn locked_account_rejects_deposit() {
+        let mut acc = new_account(1);
+        acc.deposit(1, 1, 100.0).unwrap();
+        acc.dispute(1, 1).unwrap();
+        acc.chargeback(1, 1).unwrap();
+        let result = acc.deposit(1, 2, 50.0);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn locked_account_rejects_withdrawal() {
+        let mut acc = new_account(1);
+        acc.deposit(1, 1, 100.0).unwrap();
+        acc.deposit(1, 2, 50.0).unwrap();
+        acc.dispute(1, 1).unwrap();
+        acc.chargeback(1, 1).unwrap();
+        let result = acc.withdrawal(1, 3, 10.0);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn locked_account_rejects_dispute() {
+        let mut acc = new_account(1);
+        acc.deposit(1, 1, 100.0).unwrap();
+        acc.deposit(1, 2, 50.0).unwrap();
+        acc.dispute(1, 1).unwrap();
+        acc.chargeback(1, 1).unwrap();
+        let result = acc.dispute(1, 2);
+        assert!(result.is_err());
+    }
+
+    // ── Full Lifecycle ──
+
+    #[test]
+    fn full_dispute_resolve_cycle() {
+        let mut acc = new_account(1);
+        acc.deposit(1, 1, 200.0).unwrap();
+        acc.withdrawal(1, 2, 50.0).unwrap();
+        assert_eq!(acc.to_string(), "1,150,0,150,false");
+
+        // dispute the deposit
+        acc.dispute(1, 1).unwrap();
+        assert_eq!(acc.to_string(), "1,-50,200,150,false");
+
+        // resolve the dispute
+        acc.resolve(1, 1).unwrap();
+        assert_eq!(acc.to_string(), "1,150,0,150,false");
+    }
+
+    #[test]
+    fn full_dispute_chargeback_cycle() {
+        let mut acc = new_account(1);
+        acc.deposit(1, 1, 200.0).unwrap();
+        acc.withdrawal(1, 2, 50.0).unwrap();
+        assert_eq!(acc.to_string(), "1,150,0,150,false");
+
+        // dispute the deposit
+        acc.dispute(1, 1).unwrap();
+        assert_eq!(acc.to_string(), "1,-50,200,150,false");
+
+        // chargeback
+        acc.chargeback(1, 1).unwrap();
+        assert_eq!(acc.to_string(), "1,-50,0,-50,true");
+    }
+
+    // ── Display Format ──
+
+    #[test]
+    fn display_format_is_csv() {
+        let mut acc = new_account(2);
+        acc.deposit(2, 1, 1.5).unwrap();
+        assert_eq!(acc.to_string(), "2,1.5,0,1.5,false");
     }
 }
